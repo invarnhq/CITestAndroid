@@ -1,0 +1,15 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# cibuild
+.cibuild-secrets.json
+.ci/.envstore.json
+.ci/keys/

@@ -1,0 +1,145 @@
+format_version: '1'
+
+meta:
+  cibuild.io:
+    stack: linux-docker-android-22.04
+    machine_type: standard
+    platform: android
+
+app:
+  envs:
+    - PROJECT_LOCATION: .
+    - MODULE: app
+    - BUILD_TYPE: Debug
+    - GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true
+
+workflows:
+  primary:
+    envs:
+      - VARIANT: debug
+
+    steps:
+
+      - set-java-version@1.0.0:
+          inputs:
+            java_version: '11'
+
+      - cache-pull@1.0.0:
+          inputs:
+            cache_key: gradle-$MODULE
+            cache_paths:
+              - ~/.gradle/caches
+              - ~/.gradle/wrapper
+              - .gradle
+
+      - android-lint@1.0.0:
+          is_skippable: true
+          inputs:
+            project_location: $PROJECT_LOCATION
+            module: $MODULE
+            variant: $VARIANT
+
+      - gradle-build@1.0.0:
+          title: Build Debug APK
+          inputs:
+            project_location: $PROJECT_LOCATION
+            build_type: Debug
+            gradle_task: assembleDebug
+            gradle_options: --stacktrace
+
+      - android-unit-test@1.0.0:
+          is_skippable: true
+          inputs:
+            project_location: $PROJECT_LOCATION
+            module: $MODULE
+            variant: $VARIANT
+
+      - cache-push@1.0.0:
+          inputs:
+            cache_key: gradle-$MODULE
+            cache_paths:
+              - ~/.gradle/caches
+              - ~/.gradle/wrapper
+              - .gradle
+
+  pull-request:
+    envs:
+      - VARIANT: debug
+
+    steps:
+
+      - set-java-version@1.0.0:
+          inputs:
+            java_version: '11'
+
+      - cache-pull@1.0.0:
+          inputs:
+            cache_key: gradle-pr-$MODULE
+            cache_paths:
+              - ~/.gradle/caches
+              - ~/.gradle/wrapper
+
+      - android-lint@1.0.0:
+          is_skippable: true
+          inputs:
+            project_location: $PROJECT_LOCATION
+            module: $MODULE
+            variant: $VARIANT
+
+      - android-unit-test@1.0.0:
+          is_skippable: true
+          inputs:
+            project_location: $PROJECT_LOCATION
+            module: $MODULE
+            variant: $VARIANT
+
+      - gradle-build@1.0.0:
+          title: Build PR APK
+          inputs:
+            project_location: $PROJECT_LOCATION
+            build_type: Debug
+            gradle_task: assembleDebug
+
+      - cache-push@1.0.0:
+          inputs:
+            cache_key: gradle-pr-$MODULE
+            cache_paths:
+              - ~/.gradle/caches
+              - ~/.gradle/wrapper
+
+  release:
+    envs:
+      - VARIANT: release
+      - BUILD_TYPE: Release
+
+    steps:
+
+      - set-java-version@1.0.0:
+          inputs:
+            java_version: '11'
+
+      - gradle-build@1.0.0:
+          title: Build Release APK
+          inputs:
+            project_location: $PROJECT_LOCATION
+            build_type: Release
+            gradle_task: assembleRelease
+            gradle_options: --stacktrace
+
+      - android-unit-test@1.0.0:
+          is_skippable: true
+          inputs:
+            project_location: $PROJECT_LOCATION
+            module: $MODULE
+            variant: $VARIANT
+
+      - script@1.0.0:
+          title: Build Summary
+          inputs:
+            content: |
+              echo "Build Complete"
+              if [ -d ".ci/artifacts" ]; then
+                find .ci/artifacts -name "*.apk" | while read -r artifact; do
+                  echo "APK: $artifact"
+                done
+              fi
