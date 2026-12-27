@@ -3,7 +3,9 @@ format_version: '1'
 # Checks how Gradle steps choose their Java. Not part of the normal build:
 # no trigger starts these workflows, they are started by hand.
 #   no-java-step         no Java is chosen by the pipeline
-#   java-home-from-step  a script step saves JAVA_HOME after set-java-version chose another
+#   java-21-step         set-java-version chooses Java 21
+#   java-home-from-step  a script step saves JAVA_HOME as Java 21
+#   java-home-from-envs  JAVA_HOME is given in envs as Java 21
 #   java-home-missing    JAVA_HOME points at a Java that is not there: this one is meant to stop
 
 meta:
@@ -31,40 +33,46 @@ workflows:
             gradle_task: assembleDebug
             gradle_options: --stacktrace
 
-  java-home-from-step:
+  java-21-step:
     steps:
 
       - set-java-version@1.0.0:
           inputs:
             java_version: '21'
 
-      - script@1.0.0:
-          title: Remember Java 21
+      - gradle-build@1.0.0:
+          title: Build Debug APK after choosing Java 21
           inputs:
-            content: |
-              echo "JAVA_HOME after choosing 21: [$JAVA_HOME]"
-              printf '%s' "$JAVA_HOME" > /tmp/check-java-21-home
+            project_location: $PROJECT_LOCATION
+            build_type: Debug
+            gradle_task: assembleDebug
+            gradle_options: --stacktrace
 
-      - set-java-version@1.0.0:
-          inputs:
-            java_version: '17'
+  java-home-from-step:
+    steps:
 
       - script@1.0.0:
           title: Save JAVA_HOME as Java 21
           inputs:
             content: |
-              echo "JAVA_HOME after choosing 17: [$JAVA_HOME]"
-              echo "Saving JAVA_HOME as: [$(cat /tmp/check-java-21-home)]"
-              envman add --key JAVA_HOME --value "$(cat /tmp/check-java-21-home)"
-
-      - script@1.0.0:
-          title: Show JAVA_HOME before Gradle
-          inputs:
-            content: |
-              echo "JAVA_HOME before Gradle: [$JAVA_HOME]"
+              envman add --key JAVA_HOME --value /usr/lib/jvm/java-21-openjdk-amd64
 
       - gradle-build@1.0.0:
           title: Build Debug APK on the saved Java 21
+          inputs:
+            project_location: $PROJECT_LOCATION
+            build_type: Debug
+            gradle_task: assembleDebug
+            gradle_options: --stacktrace
+
+  java-home-from-envs:
+    envs:
+      - JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
+
+    steps:
+
+      - gradle-build@1.0.0:
+          title: Build Debug APK on the Java 21 given in envs
           inputs:
             project_location: $PROJECT_LOCATION
             build_type: Debug
