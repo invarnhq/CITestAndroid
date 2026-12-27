@@ -42,6 +42,7 @@ workflows:
           title: Remember Java 21
           inputs:
             content: |
+              echo "JAVA_HOME after choosing 21: [$JAVA_HOME]"
               printf '%s' "$JAVA_HOME" > /tmp/check-java-21-home
 
       - set-java-version@1.0.0:
@@ -52,7 +53,15 @@ workflows:
           title: Save JAVA_HOME as Java 21
           inputs:
             content: |
+              echo "JAVA_HOME after choosing 17: [$JAVA_HOME]"
+              echo "Saving JAVA_HOME as: [$(cat /tmp/check-java-21-home)]"
               envman add --key JAVA_HOME --value "$(cat /tmp/check-java-21-home)"
+
+      - script@1.0.0:
+          title: Show JAVA_HOME before Gradle
+          inputs:
+            content: |
+              echo "JAVA_HOME before Gradle: [$JAVA_HOME]"
 
       - gradle-build@1.0.0:
           title: Build Debug APK on the saved Java 21
