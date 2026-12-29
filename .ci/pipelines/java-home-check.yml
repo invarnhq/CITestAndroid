@@ -9,6 +9,10 @@ format_version: '1'
 #   java-home-missing    JAVA_HOME points at a Java that is not there: this one is meant to stop
 #   signed-from-envs     the signing step takes its keystore, password and key name from envs;
 #                        the keystore is a throwaway made during the build, not a real key
+#   script-sees-java-21  a script step after set-java-version 21 sees Java 21 in JAVA_HOME and on PATH
+#   saved-name-read-later  a value one script step saves is read by the next (validate used to refuse this)
+#   signed-from-secrets  the signing step takes its password and key name from secrets saved for this
+#                        workflow only; the keystore is a throwaway
 
 meta:
   cibuild.io:
@@ -138,3 +142,67 @@ workflows:
 
       - sign-apk@1.0.0:
           title: Sign with the keystore given in envs
+
+  script-sees-java-21:
+    steps:
+
+      - set-java-version@1.0.0:
+          inputs:
+            java_version: '21'
+
+      - script@1.0.0:
+          title: Show the Java a script step sees
+          inputs:
+            content: |
+              set -e
+              echo "JAVA_HOME=$JAVA_HOME"
+              java -version 2>&1
+              ./gradlew --version
+              java -version 2>&1 | grep -q 'version "21' || { echo "Expected Java 21 on PATH"; exit 1; }
+              case "$JAVA_HOME" in *21*) ;; *) echo "Expected JAVA_HOME to name Java 21"; exit 1;; esac
+
+  saved-name-read-later:
+    steps:
+
+      - script@1.0.0:
+          title: Save a value for a later step
+          inputs:
+            content: |
+              envman add --key CHECK_SAVED --value saved-by-the-first-step
+
+      - script@1.0.0:
+          title: Read the saved value
+          inputs:
+            content: |
+              echo "CHECK_SAVED=$CHECK_SAVED"
+              [ "$CHECK_SAVED" = "saved-by-the-first-step" ] || { echo "The saved value did not arrive"; exit 1; }
+
+  signed-from-secrets:
+    envs:
+      - KEYSTORE_URL: /tmp/check-throwaway.keystore
+
+    steps:
+
+      - set-java-version@1.0.0:
+          inputs:
+            java_version: '17'
+
+      - script@1.0.0:
+          title: Make a throwaway keystore
+          inputs:
+            content: |
+              rm -f /tmp/check-throwaway.keystore
+              "$JAVA_HOME/bin/keytool" -genkeypair -keystore /tmp/check-throwaway.keystore \
+                -storepass throwaway-check -keypass throwaway-check -alias check \
+                -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Throwaway check key"
+
+      - gradle-build@1.0.0:
+          title: Build the unsigned release APK
+          inputs:
+            project_location: $PROJECT_LOCATION
+            build_type: Release
+            gradle_task: assembleRelease
+            gradle_options: --stacktrace
+
+      - sign-apk@1.0.0:
+          title: Sign with the password and key name saved as secrets
