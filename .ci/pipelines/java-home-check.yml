@@ -240,3 +240,46 @@ workflows:
 
       - sign-apk@1.0.0:
           title: Sign with the password and key name saved as secrets
+
+  saved-value-keeps-its-equals:
+    steps:
+
+      - script@1.0.0:
+          title: Save two values ending in one equals sign
+          inputs:
+            content: |
+              envman add --key CHECK_ENDS_EQUALS --value 'abc='
+              envman add --key CHECK_BASE64 --value 'c2F2ZWQtYnktYS1zdGVwLTE='
+              envman add --key CHECK_PLAIN --value 'no-equals-here'
+
+      - script@1.0.0:
+          title: The next step gets both whole
+          inputs:
+            content: |
+              set -euo pipefail
+              ends_equals="${CHECK_ENDS_EQUALS-}"
+              base64_text="${CHECK_BASE64-}"
+              plain="${CHECK_PLAIN-}"
+              echo "CHECK_ENDS_EQUALS is ${#ends_equals} characters: $ends_equals"
+              echo "CHECK_BASE64 is ${#base64_text} characters: $base64_text"
+              echo "CHECK_PLAIN is ${#plain} characters: $plain"
+              failed=0
+              if [ "$ends_equals" != 'abc=' ]; then
+                echo "CHECK_ENDS_EQUALS did not arrive whole: expected abc= (4 characters)"
+                failed=1
+              fi
+              if [ "$base64_text" != 'c2F2ZWQtYnktYS1zdGVwLTE=' ]; then
+                echo "CHECK_BASE64 did not arrive whole: expected c2F2ZWQtYnktYS1zdGVwLTE= (24 characters)"
+                failed=1
+              fi
+              decoded="$(printf %s "$base64_text" | base64 -d 2>/dev/null || true)"
+              if [ "$decoded" != 'saved-by-a-step-1' ] || ! printf %s "$base64_text" | base64 -d >/dev/null 2>&1; then
+                echo "CHECK_BASE64 does not decode back to saved-by-a-step-1"
+                failed=1
+              fi
+              if [ "$plain" != 'no-equals-here' ]; then
+                echo "CHECK_PLAIN did not arrive whole: expected no-equals-here"
+                failed=1
+              fi
+              [ "$failed" -eq 0 ] || exit 1
+              echo "Both values ending in one equals sign arrived whole"
