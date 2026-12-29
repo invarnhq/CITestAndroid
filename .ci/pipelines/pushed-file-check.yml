@@ -1,0 +1,21 @@
+format_version: '1'
+
+# Checks that a pipeline file added by a push becomes a pipeline without a Sync.
+# Not part of the normal build: no trigger starts this workflow, it is started by hand.
+#   says-hello  prints one line, to show the pushed pipeline runs
+
+meta:
+  cibuild.io:
+    stack: linux-docker-android-22.04
+    machine_type: standard
+    platform: android
+
+workflows:
+  says-hello:
+    steps:
+
+      - script@1.0.0:
+          title: Say hello
+          inputs:
+            content: |
+              echo "A pushed pipeline file runs"
