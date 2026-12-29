@@ -11,6 +11,8 @@ format_version: '1'
 #                        the keystore is a throwaway made during the build, not a real key
 #   script-sees-java-21  a script step after set-java-version 21 sees Java 21 in JAVA_HOME and on PATH
 #   saved-name-read-later  a value one script step saves is read by the next (validate used to refuse this)
+#   python-sees-saved-values  a python script step reads a value a bash step saved, and sees Java 21 in
+#                        JAVA_HOME and on PATH
 #   signed-from-secrets  the signing step takes its password and key name from secrets saved for this
 #                        workflow only; the keystore is a throwaway
 
@@ -176,6 +178,38 @@ workflows:
             content: |
               echo "CHECK_SAVED=$CHECK_SAVED"
               [ "$CHECK_SAVED" = "saved-by-the-first-step" ] || { echo "The saved value did not arrive"; exit 1; }
+
+  python-sees-saved-values:
+    steps:
+
+      - set-java-version@1.0.0:
+          inputs:
+            java_version: '21'
+
+      - script@1.0.0:
+          title: Save a value for the python step
+          inputs:
+            content: |
+              envman add --key CHECK_SAVED --value saved-by-the-bash-step
+
+      - script@1.0.0:
+          title: Read it from python
+          inputs:
+            runner_bin: python3
+            content: |
+              import os, subprocess, sys
+              saved = os.environ.get("CHECK_SAVED")
+              java_home = os.environ.get("JAVA_HOME", "")
+              print("CHECK_SAVED=%s" % saved)
+              print("JAVA_HOME=%s" % java_home)
+              version = subprocess.run(["java", "-version"], capture_output=True, text=True).stderr
+              print(version)
+              if saved != "saved-by-the-bash-step":
+                  sys.exit("The saved value did not arrive")
+              if "21" not in java_home:
+                  sys.exit("Expected JAVA_HOME to name Java 21")
+              if 'version "21' not in version:
+                  sys.exit("Expected Java 21 on PATH")
 
   signed-from-secrets:
     envs:
