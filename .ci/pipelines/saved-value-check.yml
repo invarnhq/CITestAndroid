@@ -1,0 +1,42 @@
+format_version: '1'
+
+# Checks which value wins when this file and a saved project variable give the same name different values.
+# This file gives CHECK_PINNED the value from-the-file. Before the check, a project variable CHECK_PINNED
+# with the value from-the-saved-value is saved in the project's settings.
+# Not part of the normal build: only a push to the branch saved-value-check starts it. It is also started by hand,
+# and the two logs are compared: both builds should show the same values.
+#   shows-which-value-wins  prints the value each way a step can get it; it only shows values, it never fails on them
+
+meta:
+  cibuild.io:
+    stack: linux-docker-android-22.04
+    machine_type: standard
+    platform: android
+
+trigger_map:
+  - push_branch: saved-value-check
+    workflow: shows-which-value-wins
+
+app:
+  envs:
+    - CHECK_PINNED: from-the-file
+
+workflows:
+  shows-which-value-wins:
+    steps:
+
+      - script@1.0.0:
+          title: Show the value a script gets
+          inputs:
+            content: |
+              echo "Script text, dollar and name: [$CHECK_PINNED]"
+              echo "Script text, dollar and braces: [${CHECK_PINNED}]"
+              echo "Shell environment, read by printenv: [$(printenv CHECK_PINNED || true)]"
+
+      # Its log line "Written <value>.txt" shows the value a step input gets.
+      - file@1.0.0:
+          title: Show the value a step input gets
+          is_skippable: true
+          inputs:
+            target_path: build/saved-value-check/$CHECK_PINNED.txt
+            var_name: CHECK_PINNED
