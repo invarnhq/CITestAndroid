@@ -15,6 +15,7 @@ format_version: '1'
 #                        JAVA_HOME and on PATH
 #   signed-from-secrets  the signing step takes its password and key name from secrets saved for this
 #                        workflow only; the keystore is a throwaway
+#   long-saved-value-arrives-whole  a saved value of any length reaches the next step whole
 
 meta:
   cibuild.io:
@@ -283,3 +284,104 @@ workflows:
               fi
               [ "$failed" -eq 0 ] || exit 1
               echo "Both values ending in one equals sign arrived whole"
+
+  long-saved-value-arrives-whole:
+    steps:
+
+      - script@1.0.0:
+          title: Save a long value three ways, and two with an equals sign
+          inputs:
+            content: |
+              set -euo pipefail
+              LONG="$(seq -s , 1 40000)"
+              LONG="${LONG:0:200000}"
+              UNDER="${LONG:0:100000}"
+              LONG_SHA="$(printf %s "$LONG" | sha256sum | cut -d ' ' -f 1)"
+              UNDER_SHA="$(printf %s "$UNDER" | sha256sum | cut -d ' ' -f 1)"
+              echo "The long value is ${#LONG} characters, sha256 $LONG_SHA"
+              echo "The value under the limit is ${#UNDER} characters, sha256 $UNDER_SHA"
+              LONG_FILE="$(mktemp)"
+              printf %s "$LONG" > "$LONG_FILE"
+              envman add --key CHECK_LONG_ARG --value "$LONG"
+              envman add --key CHECK_LONG_FILE --valuefile "$LONG_FILE"
+              printf %s "$LONG" | envman add --key CHECK_LONG_STDIN
+              rm -f "$LONG_FILE"
+              envman add --key CHECK_UNDER_LIMIT --value "$UNDER"
+              envman add --key CHECK_EQ --value=abc
+              envman add --key=CHECK_EQ_KEY --value=a=b
+              envman add --key CHECK_SHA --value "$LONG_SHA"
+              envman add --key CHECK_SHA_UNDER --value "$UNDER_SHA"
+              if envman add --key CHECK_MISSING_FILE --valuefile /nonexistent/file; then
+                echo "WRONG: envman add returned success for a file that is not there"
+                exit 1
+              else
+                echo "envman add failed as it should for a missing file"
+              fi
+
+      - script@1.0.0:
+          title: The next step gets every value whole
+          inputs:
+            content: |
+              set -euo pipefail
+              failures=()
+              check_whole() {
+                local name="$1" value="$2" expected="$3" got
+                got="$(printf %s "$value" | sha256sum | cut -d ' ' -f 1)" || got="not computed"
+                echo "$name is ${#value} characters, sha256 $got"
+                if [ "$got" != "$expected" ]; then
+                  failures+=("$name did not arrive whole: expected sha256 ${expected:-(the saved sha256 is missing)}")
+                fi
+              }
+              check_whole CHECK_LONG_ARG "${CHECK_LONG_ARG-}" "${CHECK_SHA-}"
+              check_whole CHECK_LONG_FILE "${CHECK_LONG_FILE-}" "${CHECK_SHA-}"
+              check_whole CHECK_LONG_STDIN "${CHECK_LONG_STDIN-}" "${CHECK_SHA-}"
+              check_whole CHECK_UNDER_LIMIT "${CHECK_UNDER_LIMIT-}" "${CHECK_SHA_UNDER-}"
+              echo "CHECK_EQ=${CHECK_EQ-}"
+              echo "CHECK_EQ_KEY=${CHECK_EQ_KEY-}"
+              if [ "${CHECK_EQ-}" != 'abc' ]; then
+                failures+=("CHECK_EQ did not arrive whole: expected abc")
+              fi
+              if [ "${CHECK_EQ_KEY-}" != 'a=b' ]; then
+                failures+=("CHECK_EQ_KEY did not arrive whole: expected a=b")
+              fi
+              if [ -z "${CHECK_MISSING_FILE+set}" ]; then
+                echo "CHECK_MISSING_FILE is unset"
+              elif [ -z "${CHECK_MISSING_FILE-}" ]; then
+                echo "CHECK_MISSING_FILE is set but empty"
+              else
+                failures+=("CHECK_MISSING_FILE has a value, but its file is not there")
+              fi
+              for name in CHECK_LONG_ARG CHECK_LONG_FILE CHECK_LONG_STDIN; do
+                if printenv "$name" > /dev/null; then
+                  echo "NOTE: $name is exported to programs"
+                else
+                  echo "$name is not exported to programs, as expected"
+                fi
+              done
+              for name in CHECK_UNDER_LIMIT CHECK_EQ CHECK_EQ_KEY; do
+                if printenv "$name" > /dev/null; then
+                  echo "$name is exported to programs, as expected"
+                else
+                  echo "$name is not exported to programs"
+                  failures+=("$name is not exported to programs, but it is short enough to be")
+                fi
+              done
+              if [ "${#failures[@]}" -gt 0 ]; then
+                printf 'FAILED: %s\n' "${failures[@]}"
+                exit 1
+              fi
+              echo "Every saved value arrived whole"
+
+      - script@1.0.0:
+          title: Show which saved values python gets
+          inputs:
+            runner_bin: python3
+            content: |
+              import os
+              for name in ["CHECK_LONG_ARG", "CHECK_LONG_FILE", "CHECK_LONG_STDIN",
+                           "CHECK_UNDER_LIMIT", "CHECK_EQ", "CHECK_EQ_KEY"]:
+                  value = os.environ.get(name)
+                  if value is None:
+                      print("%s is not in os.environ" % name)
+                  else:
+                      print("%s is in os.environ, %d characters" % (name, len(value)))
