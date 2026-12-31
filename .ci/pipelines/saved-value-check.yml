@@ -33,10 +33,8 @@ workflows:
               echo "Script text, dollar and braces: [${CHECK_PINNED}]"
               echo "Shell environment, read by printenv: [$(printenv CHECK_PINNED || true)]"
 
-      # Its log line "Written <value>.txt" shows the value a step input gets.
-      - file@1.0.0:
-          title: Show the value a step input gets
-          is_skippable: true
+      - script@1.0.0:
+          title: Show the value a step title and input get
           inputs:
-            target_path: build/saved-value-check/$CHECK_PINNED.txt
-            var_name: CHECK_PINNED
+            content: |
+              echo 'Single quotes, dollar and name: [$CHECK_PINNED]'
