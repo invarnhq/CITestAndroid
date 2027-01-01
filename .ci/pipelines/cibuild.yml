@@ -143,3 +143,11 @@ workflows:
                   echo "APK: $artifact"
                 done
               fi
+
+  proof-push:
+    steps:
+      - script@1.0.0:
+          title: "Run echo"
+          inputs:
+            content: |
+              echo pushed after a switch
